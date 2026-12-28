@@ -1,11 +1,5 @@
-import type { PrintSection } from "./escpos.js";
-
-type RgbColor = { r: number; g: number; b: number; type: "RGB" };
-function rgb(r: number, g: number, b: number): RgbColor {
-  return { r, g, b, type: "RGB" };
-}
-
-type PDFFont = { widthOfTextAtSize(text: string, size: number): number };
+import type { PDFFont } from "pdf-lib";
+import type { PrintColumn, PrintSection } from "./escpos.js";
 
 export interface PdfOptions {
   pageSize?: "A4" | "Letter";
@@ -14,405 +8,212 @@ export interface PdfOptions {
   title?: string;
 }
 
-const PAGE_DIMENSIONS: Record<string, [number, number]> = {
-  A4: [595.28, 841.89],
-  Letter: [612, 792],
-};
-
-const DEFAULT_FONT_SIZE = 10;
-const LINE_HEIGHT_RATIO = 1.4;
-
-interface RenderState {
-  x: number;
-  y: number;
-  margin: number;
-  pageWidth: number;
-  pageHeight: number;
-  fontSize: number;
-  bold: boolean;
-  align: "left" | "center" | "right";
-  font: any;
-  boldFont: any;
-  page: any;
-  doc: any;
-}
-
-export async function buildPdf(
-  sections: PrintSection[],
-  options?: PdfOptions
-): Promise<Uint8Array> {
-  const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
-  const doc = await PDFDocument.create();
-  const [pw, ph] = PAGE_DIMENSIONS[options?.pageSize || "A4"];
-  const margin = options?.margins ?? 40;
-  const baseFontSize = options?.fontSize ?? DEFAULT_FONT_SIZE;
-
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
-
-  const page = doc.addPage([pw, ph]);
-  const state: RenderState = {
-    x: margin,
-    y: ph - margin,
-    margin,
-    pageWidth: pw,
-    pageHeight: ph,
-    fontSize: baseFontSize,
-    bold: false,
-    align: "left",
-    font,
-    boldFont,
-    page,
-    doc,
-  };
-
-  if (options?.title) {
-    state.fontSize = 16;
-    state.bold = true;
-    state.align = "center";
-    writeText(state, options.title);
-    state.fontSize = baseFontSize;
-    state.bold = false;
-    state.align = "left";
-    state.y -= 8;
-  }
-
-  for (const section of sections) {
-    if (needsNewPage(state)) {
-      state.y = ph - margin;
+async function loadPdfLib() {
+  try {
+    return await import("pdf-lib");
+  } catch (cause) {
+    const code = (cause as { code?: string })?.code;
+    if ((code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") &&
+        cause instanceof Error && /['"]pdf-lib['"]/.test(cause.message)) {
+      throw Object.assign(new Error("A4/PDF printing requires pdf-lib. Install it with: npm install pdf-lib"), { cause });
     }
-    await renderSection(state, section);
-  }
-
-  return await doc.save();
-}
-
-function needsNewPage(state: RenderState): boolean {
-  return state.y < state.margin;
-}
-
-async function renderSection(state: RenderState, section: PrintSection): Promise<void> {
-  switch (section.type) {
-    case "Init":
-    case "CodePage":
-    case "Drawer":
-    case "Beep":
-    case "Cut":
-    case "Rotate":
-    case "UpsideDown":
-    case "Invert":
-      break;
-
-    case "Font":
-      break;
-
-    case "LetterSpacing":
-      break;
-
-    case "ResetStyle":
-      state.bold = false;
-      state.align = "left";
-      state.fontSize = 10;
-      break;
-
-    case "Text":
-      writeText(state, section.value || "");
-      break;
-
-    case "Align":
-      state.align = section.value === "center" ? "center" : section.value === "right" ? "right" : "left";
-      break;
-
-    case "Size": {
-      const w = Math.min(Math.max(section.value?.width || 1, 1), 8);
-      const h = Math.min(Math.max(section.value?.height || 1, 1), 8);
-      state.fontSize = baseFontSize(state) * Math.max(w, h);
-      break;
-    }
-
-    case "Bold":
-      state.bold = !!section.value;
-      break;
-
-    case "Underline":
-      break;
-
-    case "Italic":
-      break;
-
-    case "Feed": {
-      const n = Math.min(Math.max(section.value || 1, 1), 255);
-      state.y -= n * lineHeight(state);
-      break;
-    }
-
-    case "FeedDots": {
-      const n = Math.min(Math.max(section.value || 1, 1), 255);
-      state.y -= (n / 8) * lineHeight(state);
-      break;
-    }
-
-    case "LineHeight": {
-      const n = Math.min(Math.max(section.value || 30, 0), 255);
-      state.fontSize = Math.max(4, n / 3);
-      break;
-    }
-
-    case "Line": {
-      const ch = section.value || "=";
-      const lineStr = typeof ch === "string" ? ch.repeat(80) : "=".repeat(80);
-      const width = stringWidth(state, lineStr);
-      const y = state.y;
-      const x = calcX(state, width);
-      const font = currentFont(state);
-      const fontSize = Math.min(state.fontSize, 8);
-      state.page.drawText(lineStr, { x, y, size: fontSize, font, color: rgb(0, 0, 0) });
-      state.y -= lineHeight(state) * 0.5;
-      break;
-    }
-
-    case "Barcode":
-    case "Qr":
-      break;
-
-    case "Table": {
-      const t = section.value || {};
-      const headers: string[] = t.header || [];
-      const rows: string[][] = t.rows || [];
-      const sep = t.separator === "none" ? "" : "─";
-      const headerBold = t.headerBold !== false;
-      const borderAll = t.borderAll === true;
-      const gap = t.gap ?? 1;
-      const colCount = Math.max(headers.length, ...rows.map((r: string[]) => r.length));
-      if (colCount === 0) break;
-
-      const maxW = state.pageWidth - 2 * state.margin;
-      const colWidths: number[] = t.columnWidths
-        ? t.columnWidths.slice(0, colCount)
-        : Array(colCount).fill(maxW / colCount);
-
-      if (!t.columnWidths) {
-        for (let c = 0; c < colCount; c++) {
-          colWidths[c] = maxW / colCount;
-        }
-      }
-
-      const fs = state.fontSize;
-      const totalW = colWidths.reduce((a: number, b: number) => a + b, 0);
-      const scale = totalW > 0 ? maxW / totalW : 1;
-
-      function drawRow(cells: string[], isHeader: boolean): void {
-        if (isHeader && headerBold) state.bold = true;
-        const f = currentFont(state);
-        const rowY = state.y;
-        const maxH = Math.max(fs, ...cells.map((c: string, i: number) => {
-          const w = colWidths[i] * scale;
-          const lines = wrapText(c, state, w - gap);
-          return lines.length * lineHeight(state);
-        }));
-
-        if (borderAll && sep) {
-          const parts = colWidths.map((w: number) => {
-            const ch = isHeader ? "═" : "─";
-            state.page.drawText(ch.repeat(80), { x: state.margin, y: rowY, size: Math.min(fs, 6), font: f, color: rgb(0, 0, 0) });
-          });
-        }
-
-        for (let c = 0; c < cells.length; c++) {
-          const w = colWidths[c] * scale;
-          const text = cells[c] || "";
-          const wrapLines = wrapText(text, state, w - gap);
-          state.y = rowY;
-          for (const line of wrapLines) {
-            const lw = stringWidth(state, line);
-            if (lw > w) {
-              state.fontSize = Math.max(4, fs * (w / lw));
-            }
-            const lw2 = stringWidth(state, line);
-            let x: number;
-            if (c === 0) {
-              x = state.margin;
-            } else {
-              const offset = colWidths.slice(0, c).reduce((a: number, b: number) => a + b * scale, 0);
-              x = state.margin + offset + gap / 2;
-            }
-            if (t.align?.[c] === "center") {
-              x = x + (w - lw2 - gap) / 2;
-            } else if (t.align?.[c] === "right") {
-              x = x + w - lw2 - gap;
-            }
-            x = Math.max(state.margin, x);
-            state.page.drawText(line, { x, y: state.y, size: state.fontSize, font: f, color: rgb(0, 0, 0) });
-            state.y -= lineHeight(state);
-          }
-          state.fontSize = fs;
-        }
-        state.bold = false;
-        state.y = Math.min(...Array.from({ length: cells.length }, (_, i) => {
-          const w = colWidths[i] * scale;
-          const lines = (cells[i] || "").length;
-          const wrapLines = wrapText(cells[i] || "", state, w - gap);
-          return rowY - wrapLines.length * lineHeight(state);
-        }));
-
-        if (borderAll && sep) {
-          state.y -= lineHeight(state) * 0.3;
-        }
-
-        if (isHeader && sep) {
-          const y = state.y;
-          const sepLine = "─".repeat(80);
-          state.page.drawText(sepLine, { x: state.margin, y, size: Math.min(fs, 6), font: state.font, color: rgb(0.7, 0.7, 0.7) });
-        }
-      }
-
-      if (headers.length > 0) {
-        drawRow(headers, true);
-      }
-      for (const row of rows) {
-        drawRow(row, false);
-      }
-      state.y -= lineHeight(state);
-      break;
-    }
-
-    case "MultiColumn": {
-      const mc = section.value || {};
-      const cols: { text: string; width?: number; align?: string }[] = mc.columns || [];
-      if (cols.length === 0) break;
-      const maxW = state.pageWidth - 2 * state.margin;
-      const colW = maxW / cols.length;
-      const maxLines = cols.reduce((max: number, col: { text: string; width?: number; align?: string }) => {
-        const lines = (col.text || "").split("\n");
-        return Math.max(max, lines.length);
-      }, 0);
-
-      for (let li = 0; li < maxLines; li++) {
-        const y = state.y;
-        for (let ci = 0; ci < cols.length; ci++) {
-          const lines = (cols[ci].text || "").split("\n");
-          const cell = lines[li] ?? "";
-          const f = currentFont(state);
-          const fs = state.fontSize;
-          const wrapLines = wrapText(cell, state, colW - 4);
-          state.y = y;
-          for (const line of wrapLines) {
-            let x = state.margin + ci * colW;
-            if (cols[ci].align === "center") {
-              x += (colW - stringWidth(state, line)) / 2;
-            } else if (cols[ci].align === "right") {
-              x += colW - stringWidth(state, line) - 2;
-            }
-            state.page.drawText(line, { x, y: state.y, size: fs, font: f, color: rgb(0, 0, 0) });
-            state.y -= lineHeight(state);
-          }
-        }
-        state.y = Math.min(
-          ...cols.map((_, ci) => {
-            const lines = (cols[ci].text || "").split("\n");
-            const cell = lines[li] ?? "";
-            const wrapLines = wrapText(cell, state, colW - 4);
-            return y - wrapLines.length * lineHeight(state);
-          })
-        );
-      }
-      state.y -= lineHeight(state);
-      break;
-    }
-
-    case "Image": {
-      const img = section.value || {};
-      if (img.base64) {
-        try {
-          const imgData = img.base64.startsWith("data:")
-            ? img.base64.split(",")[1]
-            : img.base64;
-          const binary = Uint8Array.from(atob(imgData), (c) => c.charCodeAt(0));
-          let image;
-          if (img.mimeType?.includes("png")) {
-            image = await state.doc.embedPng(binary);
-          } else if (img.mimeType?.includes("jpeg") || img.mimeType?.includes("jpg")) {
-            image = await state.doc.embedJpg(binary);
-          }
-          if (image) {
-            const maxW = state.pageWidth - 2 * state.margin;
-            const aspect = image.width / image.height;
-            const w = Math.min(maxW, parseInt(img.displayWidth) || maxW);
-            const h = w / aspect;
-            const x = state.align === "center" ? (state.pageWidth - w) / 2
-              : state.align === "right" ? state.pageWidth - state.margin - w
-              : state.margin;
-            state.page.drawImage(image, { x, y: state.y - h, width: w, height: h });
-            state.y -= h + lineHeight(state) * 0.5;
-          }
-        } catch {
-          // image rendering failed, skip
-        }
-      }
-      break;
-    }
+    throw cause;
   }
 }
 
-function baseFontSize(state: RenderState): number {
-  return 10;
-}
-
-function lineHeight(state: RenderState): number {
-  return state.fontSize * LINE_HEIGHT_RATIO;
-}
-
-function currentFont(state: RenderState): PDFFont {
-  return state.bold ? state.boldFont : state.font;
-}
-
-function stringWidth(state: RenderState, text: string): number {
-  return currentFont(state).widthOfTextAtSize(text, state.fontSize);
-}
-
-function calcX(state: RenderState, textWidth: number): number {
-  if (state.align === "center") {
-    return state.margin + (state.pageWidth - 2 * state.margin - textWidth) / 2;
-  }
-  if (state.align === "right") {
-    return state.pageWidth - state.margin - textWidth;
-  }
-  return state.margin;
-}
-
-function writeText(state: RenderState, text: string): void {
-  const maxWidth = state.pageWidth - 2 * state.margin;
-  const lines = wrapText(text, state, maxWidth);
-  const f = currentFont(state);
-  const fs = state.fontSize;
-
-  for (const line of lines) {
-    if (line === "") {
-      state.y -= lineHeight(state) * 0.5;
-      continue;
-    }
-    const w = stringWidth(state, line);
-    const x = calcX(state, w);
-    state.page.drawText(line, { x, y: state.y, size: fs, font: f, color: rgb(0, 0, 0) });
-    state.y -= lineHeight(state);
-  }
-}
-
-function wrapText(text: string, state: RenderState, maxWidth: number): string[] {
+function wrapText(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
-  const words = text.split(" ");
-  let current = "";
+  for (const paragraph of text.split(/\r?\n/)) {
+    let line = "";
+    for (const word of paragraph.split(" ")) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (font.widthOfTextAtSize(candidate, size) <= width) {
+        line = candidate;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      // An unbroken identifier can be wider than a column by itself.
+      for (const char of word) {
+        if (line && font.widthOfTextAtSize(line + char, size) > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += char;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
 
-  for (const word of words) {
-    const test = current ? current + " " + word : word;
-    if (stringWidth(state, test) > maxWidth && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = test;
+export async function buildPdf(sections: PrintSection[], options: PdfOptions = {}): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb, PageSizes } = await loadPdfLib();
+  const doc = await PDFDocument.create();
+  const [pw, ph] = options.pageSize === "Letter" ? PageSizes.Letter : PageSizes.A4;
+  const margin = options.margins ?? 40;
+  const baseSize = options.fontSize ?? 10;
+  const width = pw - 2 * margin;
+  const height = ph - 2 * margin;
+  if (!(margin >= 0 && width > 0 && baseSize > 0 && height >= baseSize * 1.4)) {
+    throw new RangeError("Page margins and font size must leave room for a line of text");
+  }
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const heavy = await doc.embedFont(StandardFonts.HelveticaBold);
+  const black = rgb(0, 0, 0);
+  const gray = rgb(0.7, 0.7, 0.7);
+  let page = doc.addPage([pw, ph]);
+  let y = ph - margin;
+  let size = baseSize;
+  let bold = false;
+  let align = "left";
+
+  function nextPage() {
+    page = doc.addPage([pw, ph]);
+    y = ph - margin;
+  }
+
+  function ensureSpace(points: number) {
+    if (points > height) throw new RangeError("Content is taller than the printable page");
+    if (y - points < margin) nextPage();
+  }
+
+  function draw(text: string, font: PDFFont, x: number, available: number, alignment: string) {
+    if (!text) return;
+    const measured = font.widthOfTextAtSize(text, size);
+    const free = Math.max(0, available - measured);
+    const offset = alignment === "right" ? free : alignment === "center" ? free / 2 : 0;
+    page.drawText(text, {
+      x: x + offset, y: y - size, font, color: black,
+      size: measured > available ? size * available / measured : size,
+    });
+  }
+
+  function write(text: string) {
+    const font = bold ? heavy : regular;
+    for (const line of wrapText(text, font, size, width)) {
+      ensureSpace(size * 1.4);
+      draw(line, font, margin, width, align);
+      y -= size * 1.4;
     }
   }
-  if (current) lines.push(current);
-  if (lines.length === 0 && text) lines.push(text);
-  return lines;
+
+  function rule() {
+    page.drawLine({ start: { x: margin, y }, end: { x: pw - margin, y }, thickness: 0.5, color: gray });
+  }
+
+  // Measure all cells first. Advance the page cursor once per visual line,
+  // so a page break in one cell never overwrites or separates its neighbours.
+  function grid(rows: PrintColumn[][], gap: number, header?: PrintColumn[], separator = false, borders = false) {
+    const step = size * 1.4;
+    if (step > height) throw new RangeError("Font size exceeds printable page height");
+    function measure(cells: PrintColumn[]) {
+      const weights = cells.map(cell => Math.max(1, cell.width ?? 1));
+      const total = weights.reduce((sum, weight) => sum + weight, 0);
+      const space = Math.min(Math.max(0, gap), width / (2 * cells.length));
+      let x = margin;
+      return cells.map((cell, i) => {
+        const available = (width - space * (cells.length - 1)) * weights[i] / total;
+        const font = (cell.bold ?? bold) ? heavy : regular;
+        const lines = wrapText(cell.text ?? "", font, size, available);
+        const result = { x, available, font, lines, alignment: cell.align ?? "left" };
+        x += available + space;
+        return result;
+      });
+    }
+    const headings = header && measure(header);
+    const length = (row: ReturnType<typeof measure>) => row.reduce((n, c) => Math.max(n, c.lines.length), 0);
+    const headerHeight = headings ? length(headings) * step : 0;
+    const repeat = headerHeight + step <= height;
+    function paint(row: ReturnType<typeof measure>, isHeader = false) {
+      const count = length(row);
+      const pageCapacity = height - (!isHeader && repeat ? headerHeight : 0);
+      const keepTogether = count * step <= pageCapacity;
+      for (let i = 0; i < count; i++) {
+        const required = i === 0 && keepTogether ? count * step : step;
+        if (y - required < margin) {
+          nextPage();
+          if (!isHeader && repeat && headings) paint(headings, true);
+        }
+        if (borders && i === 0) rule();
+        for (const cell of row) draw(cell.lines[i] ?? "", cell.font, cell.x, cell.available, cell.alignment);
+        y -= step;
+      }
+      if (isHeader && separator && !borders) rule();
+    }
+    if (headings) {
+      if (repeat && rows.length) ensureSpace(headerHeight + step);
+      paint(headings, true);
+    }
+    for (const row of rows) paint(measure(row));
+    if (borders) rule();
+    y -= step;
+  }
+
+  if (options.title) {
+    size = 16;
+    bold = true;
+    align = "center";
+    write(options.title);
+    size = baseSize;
+    bold = false;
+    align = "left";
+    y -= 8;
+  }
+  for (const { type, value } of sections) {
+    switch (type) {
+      case "ResetStyle":
+        bold = false;
+        align = "left";
+        size = baseSize;
+        break;
+      case "Text": write(value ?? ""); break;
+      case "Align": align = value; break;
+      case "Size": size = baseSize * Math.min(8, Math.max(1, value?.width || 1, value?.height || 1)); break;
+      case "Bold": bold = !!value; break;
+      case "Feed": case "FeedDots":
+        y -= Math.min(255, Math.max(1, value || 1)) * size * 1.4 / (type === "FeedDots" ? 8 : 1);
+        break;
+      case "LineHeight": size = Math.max(4, Math.min(255, value || 30) / 3); break;
+      case "DefaultLineHeight": size = baseSize; break;
+      case "Line":
+        ensureSpace(size * 0.7);
+        y -= size * 0.35;
+        rule();
+        y -= size * 0.35;
+        break;
+      case "Table": {
+        const header: string[] = value?.header ?? [];
+        const rows: string[][] = value?.rows ?? [];
+        const count = rows.reduce((max, row) => Math.max(max, row.length), header.length);
+        if (!count) break;
+        const cells = (row: string[], heading = false): PrintColumn[] => Array.from({ length: count }, (_, i) => ({
+          text: row[i] ?? "", width: value.columnWidths?.[i], align: value.align?.[i],
+          bold: heading && value.headerBold !== false ? true : bold,
+        }));
+        const separator = value.separator !== "none";
+        grid(rows.map(row => cells(row)), value.gap ?? 1, header.length ? cells(header, true) : undefined,
+          separator, separator && value.borderAll === true);
+        break;
+      }
+      case "MultiColumn":
+        if (value?.columns?.length) grid([value.columns], value.gap ?? 2);
+        break;
+      case "Image": {
+        if (!value?.base64) break;
+        const data = value.base64.split(",").pop();
+        const image = value.mimeType?.includes("png") ? await doc.embedPng(data)
+          : /jpe?g/.test(value.mimeType) ? await doc.embedJpg(data) : undefined;
+        if (!image) break;
+        const w = Math.min(width, Math.max(1, parseInt(value.displayWidth) || width), height * image.width / image.height);
+        const h = Math.min(height, w * image.height / image.width);
+        ensureSpace(h);
+        const x = align === "center" ? (pw - w) / 2 : align === "right" ? pw - margin - w : margin;
+        page.drawImage(image, { x, y: y - h, width: w, height: h });
+        y -= h + size * 0.7;
+        break;
+      }
+    }
+  }
+  return doc.save();
 }

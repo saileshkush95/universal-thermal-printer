@@ -106,10 +106,10 @@ export default function App() {
   const visibleSections = SECTION_DEFS.filter((d) => format === "A4" || format === "Letter" ? d.a4 : d.thermal);
 
   const groups: { label: string; types: typeof SECTION_DEFS }[] = [
-    { label: "Text", types: visibleSections.filter((d) => ["Text", "Align", "Size", "Bold", "Underline", "Italic", "Font", "LetterSpacing", "LineHeight"].includes(d.type)) },
+    { label: "Text", types: visibleSections.filter((d) => ["Text", "Align", "Size", "Bold", "Underline", "Italic", "Font", "LetterSpacing", "LineHeight", "DefaultLineHeight", "ImpactMode", "Ribbon"].includes(d.type)) },
     { label: "Layout", types: visibleSections.filter((d) => ["Line", "Feed", "FeedDots", "Cut", "MultiColumn", "Table"].includes(d.type)) },
     { label: "Media", types: visibleSections.filter((d) => ["Image", "Barcode", "Qr"].includes(d.type)) },
-    { label: "Actions", types: visibleSections.filter((d) => ["Init", "ResetStyle", "Drawer", "Beep", "CodePage"].includes(d.type)) },
+    { label: "Actions", types: visibleSections.filter((d) => ["Init", "ResetStyle", "Drawer", "Beep", "EpsonBeep", "CodePage"].includes(d.type)) },
     { label: "Toggles", types: visibleSections.filter((d) => ["Invert", "Rotate", "UpsideDown"].includes(d.type)) },
   ];
 

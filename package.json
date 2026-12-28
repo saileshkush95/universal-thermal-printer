@@ -91,6 +91,7 @@
     }
   },
   "scripts": {
+    "test": "npm run build && node --test",
     "build": "tsc",
     "build:web": "tsc --outDir dist --rootDir src && cp dist/index.web.js dist/index.web.mjs",
     "prepublishOnly": "npm run build",

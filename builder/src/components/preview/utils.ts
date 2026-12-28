@@ -1,4 +1,5 @@
 import type { PrintSection, PaperFormat } from "../../types";
+import type { PrintColumn } from "../../../../src/escpos";
 
 export interface TextLine {
   text: string;
@@ -9,6 +10,9 @@ export interface TextLine {
   font?: string;
   lh?: number;
   ls?: number;
+  red?: boolean;
+  tall?: boolean;
+  action?: string;
   img?: string;
   imgW?: number;
   cut?: string;
@@ -23,7 +27,7 @@ export interface TextLine {
     columnWidths?: number[];
   };
   mc?: {
-    cols: { text: string; width: number; align?: string }[];
+    cols: PrintColumn[];
     gap: number;
   };
   ch?: string;
@@ -31,19 +35,30 @@ export interface TextLine {
 
 export function buildLines(sections: PrintSection[]): TextLine[] {
   const lines: TextLine[] = [];
+  let red = false, tall = false;
   let bold = false, center = false, right = false, size = 1, font = "A", lh = 0, ls = 0;
   for (const s of sections) {
     switch (s.type) {
       case "Text":
-        (s.value ?? "").split("\n").forEach((l: string) => lines.push({ text: l, bold, center, right, size, font, lh, ls }));
+        (s.value ?? "").split("\n").forEach((l: string) => lines.push({ text: l, bold, center, right, size, font, lh, ls, red, tall }));
         break;
       case "Bold": bold = !!s.value; break;
       case "Align": center = s.value === "center"; right = s.value === "right"; break;
       case "Font": font = s.value || "A"; break;
       case "LineHeight": lh = Math.min(Math.max(s.value ?? 30, 0), 255); break;
       case "LetterSpacing": ls = s.value ?? 0; break;
-      case "ResetStyle": bold = false; center = false; right = false; size = 1; font = "A"; lh = 0; ls = 0; break;
+      case "ImpactMode":
+        bold = false; size = 1; tall = s.value === "tall"; font = s.value === "small" ? "B" : "A";
+        break;
+      case "Ribbon": red = !!s.value; break;
+      case "DefaultLineHeight": lh = 0; break;
+      case "EpsonBeep": case "Beep": case "Drawer":
+        lines.push({ text: "", bold: false, center: true, right: false, size: 1, action: s.type });
+        break;
+      case "Init": case "ResetStyle":
+        bold = center = right = red = tall = false; size = 1; font = "A"; lh = ls = 0; break;
       case "Size": {
+        tall = false;
         const v = s.value as { width?: number; height?: number } | undefined;
         size = Math.max(v?.width ?? 1, v?.height ?? 1);
         break;
@@ -64,7 +79,7 @@ export function buildLines(sections: PrintSection[]): TextLine[] {
         break;
       }
       case "MultiColumn":
-        lines.push({ text: "", bold: false, center: false, right: false, size: 1, mc: { cols: s.value?.columns || [], gap: s.value?.gap ?? 2 } });
+        lines.push({ text: "", bold, center, right, size, red, tall, font, lh, ls, mc: { cols: s.value?.columns || [], gap: s.value?.gap ?? 2 } });
         break;
     }
   }

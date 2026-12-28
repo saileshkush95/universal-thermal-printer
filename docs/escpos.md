@@ -335,6 +335,17 @@ Per-column options:
 | `text` | string | Column content, `\n` for multiple lines |
 | `width` | number | Character width of column |
 | `align` | `"left"` \| `"center"` \| `"right"` | Text alignment within column |
+| `bold` | `boolean` | Override emphasis for this column only. Omit to inherit `Bold`. |
+
+Thermal columns wrap at their character width (default 10). Newlines start
+another line in the same column. For a 48-character report with no gap:
+
+```json
+{"type":"MultiColumn","value":{"gap":0,"columns":[
+  {"text":"Gross Sales","width":34,"bold":true},
+  {"text":"$ 120.00","width":14,"align":"right","bold":false}
+]}}
+```
 
 ---
 
@@ -370,13 +381,46 @@ Set the line spacing (height between consecutive lines).
 
 ### LetterSpacing
 
-Adjust character spacing. This is a visual-only section — it affects the template builder preview but is a **no-op in ESC/POS** (no standard command exists).
+Set right-side spacing with `ESC SP n` (`1B 20 n`). Use integer values from
+0 to 255. Fractional values are truncated and out-of-range values clamped.
+The physical distance per unit depends on the printer's motion units.
 
 ```typescript
 { type: "LetterSpacing", value: 0 }    // normal
-{ type: "LetterSpacing", value: 1.5 }  // wider
-{ type: "LetterSpacing", value: -0.5 } // tighter
+{ type: "LetterSpacing", value: 2 }    // wider
+{ type: "LetterSpacing", value: 0 }    // reset
 ```
+
+### ImpactMode, Ribbon and DefaultLineHeight
+
+On compatible two-colour impact printers, `ImpactMode` selects a complete
+`ESC !` mode: `normal` (`00`), `tall` (`10`, single width and double height)
+or `small` (`01`, Font B). Set `Bold` **after** selecting the mode because
+the mode resets emphasis. `Ribbon` selects red (`ESC r 1`) or black (`ESC r 0`).
+`DefaultLineHeight` sends `ESC 2` to restore the device's default line pitch.
+
+```json
+[
+  {"type":"Init"},
+  {"type":"ImpactMode","value":"tall"},
+  {"type":"Text","value":"2   Coffee"},
+  {"type":"Ribbon","value":true},
+  {"type":"Text","value":"    No sugar"},
+  {"type":"Ribbon","value":false},
+  {"type":"ImpactMode","value":"normal"},
+  {"type":"LineHeight","value":18},
+  {"type":"Text","value":"------------------------------"},
+  {"type":"DefaultLineHeight"}
+]
+```
+
+### EpsonBeep
+
+Use `{"type":"EpsonBeep"}` for devices that expect `ESC B` instead of the
+generic `Beep` sequence. It sends `1B 42 01 01` by default. For two beeps,
+use `{"type":"EpsonBeep","value":{"times":2,"duration":3}}`. Both values
+are integer presets clamped to 1–9. Check the printer manual before using
+this command: models without the corresponding buzzer may print stray text.
 
 ---
 

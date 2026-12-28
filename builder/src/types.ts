@@ -23,6 +23,10 @@ export const SECTION_DEFS: { type: string; label: string; defaults: any; thermal
   { type: "Line", label: "Line", defaults: "─", thermal: true, a4: true },
   { type: "Drawer", label: "Drawer", defaults: 2, thermal: true, a4: false },
   { type: "Beep", label: "Beep", defaults: { times: 1, duration: 5 }, thermal: true, a4: false },
+  { type: "EpsonBeep", label: "Epson Beep", defaults: { times: 1, duration: 1 }, thermal: true, a4: false },
+  { type: "ImpactMode", label: "Impact Mode", defaults: "normal", thermal: true, a4: false },
+  { type: "Ribbon", label: "Red Ribbon", defaults: true, thermal: true, a4: false },
+  { type: "DefaultLineHeight", label: "Default Line Height", defaults: null, thermal: true, a4: true },
   { type: "CodePage", label: "CodePage", defaults: 0, thermal: true, a4: false },
   { type: "Barcode", label: "Barcode", defaults: { data: "1234567890", barcode_type: "CODE128", height: 100, width: 3 }, thermal: true, a4: false },
   { type: "Qr", label: "QR Code", defaults: { data: "https://example.com", size: 6, error_correction: "M" }, thermal: true, a4: false },
@@ -31,5 +35,5 @@ export const SECTION_DEFS: { type: string; label: string; defaults: any; thermal
   { type: "Image", label: "Image", defaults: { base64: "", mimeType: "image/png", displayWidth: 200 }, thermal: true, a4: true },
   { type: "LineHeight", label: "Line Height", defaults: 30, thermal: true, a4: true },
   { type: "ResetStyle", label: "Reset Style", defaults: null, thermal: true, a4: true },
-  { type: "LetterSpacing", label: "Letter Spacing", defaults: 0, thermal: true, a4: true },
+  { type: "LetterSpacing", label: "Letter Spacing", defaults: 0, thermal: true, a4: false },
 ];

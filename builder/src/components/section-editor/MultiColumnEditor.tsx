@@ -14,16 +14,24 @@ export function MultiColumnEditor({ s, onChange }: { s: PrintSection; onChange: 
   return (
     <div className="flex flex-col gap-1">
       {cols.map((col: unknown, ci: number) => {
-        const c = col as { align?: string; width?: number; text?: string };
+        const c = col as { align?: string; width?: number; text?: string; bold?: boolean };
         return (
           <div key={ci} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded p-1.5">
-            <div className="flex items-center gap-1 mb-1">
+            <div className="flex flex-wrap items-center gap-1 mb-1">
               <span className={label}>#{ci}</span>
               <select className={sel} style={{ width: 60 }} value={c.align ?? "left"}
                 onChange={(e) => setCol(ci, { align: e.target.value })}>
                 <option value="left">L</option>
                 <option value="center">C</option>
                 <option value="right">R</option>
+              </select>
+              <select aria-label={`Column ${ci + 1} emphasis`} className={sel} style={{ width: 80 }}
+                value={String(c.bold ?? "inherit")} onChange={e => setCol(ci, {
+                  bold: e.target.value === "inherit" ? undefined : e.target.value === "true",
+                })}>
+                <option value="inherit">Inherit</option>
+                <option value="true">Bold</option>
+                <option value="false">Regular</option>
               </select>
               <label className={`flex items-center gap-0.5 ml-auto ${label}`}>W:
                 <input type="number" min={2} max={60} className={base} style={{ width: 40 }}
