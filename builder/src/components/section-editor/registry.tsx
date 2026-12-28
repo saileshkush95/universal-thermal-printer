@@ -30,6 +30,22 @@ export const EDITORS: Record<string, EditorComponent> = {
   Cut: (p) => <CutEditor {...p} />,
   Drawer: (p) => <DrawerEditor {...p} />,
   Beep: (p) => <BeepEditor {...p} />,
+  EpsonBeep: (p) => <BeepEditor {...p} />,
+  ImpactMode: ({ s, onChange }) => (
+    <select aria-label="Impact mode" className="w-full text-xs dark:bg-slate-900" value={s.value}
+      onChange={e => onChange({ ...s, value: e.target.value })}>
+      <option value="normal">Normal</option>
+      <option value="tall">Double height</option>
+      <option value="small">Small (Font B)</option>
+    </select>
+  ),
+  Ribbon: ({ s, onChange }) => (
+    <select aria-label="Ribbon color" className="w-full text-xs dark:bg-slate-900" value={s.value ? "red" : "black"}
+      onChange={e => onChange({ ...s, value: e.target.value === "red" })}>
+      <option value="red">Red</option><option value="black">Black</option>
+    </select>
+  ),
+  DefaultLineHeight: () => <span className="text-xs">Restore default line spacing</span>,
   Barcode: (p) => <BarcodeEditor {...p} />,
   Qr: (p) => <QrEditor {...p} />,
   Line: (p) => <LineEditor {...p} />,

@@ -10,6 +10,7 @@ import { CutBlock } from "./CutBlock";
 import { CharLineBlock } from "./CharLineBlock";
 
 export function RenderLine({ line, pw, format }: { line: TextLine; pw: number; format: PaperFormat }) {
+  if (line.action) return <div className="text-center text-[10px] text-slate-500">[{line.action} · device only]</div>;
   if (line.table) return <TableBlock line={line} format={format} />;
   if (line.mc) return <MultiColumnBlock line={line} />;
   if (line.img) return <ImageBlock line={line} pw={pw} />;

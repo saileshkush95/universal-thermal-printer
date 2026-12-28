@@ -13,8 +13,11 @@ export function TextRenderer({ line }: { line: TextLine }) {
         : {};
   return (
     <div className={`${line.bold ? "font-bold" : ""} ${line.center ? "text-center" : ""} ${line.right ? "text-right" : ""}`}
-      style={{ fontSize: fs, lineHeight: 1.5 * lhMultiplier, ...fontStyle }}>
+      style={{ fontSize: fs, color: line.red ? "#b91c1c" : undefined,
+        lineHeight: 1.5 * lhMultiplier * (line.tall ? 2 : 1), ...fontStyle }}>
+      <span style={line.tall ? { display: "inline-block", transform: "scaleY(2)" } : undefined}>
       {line.text || "\u00A0"}
+      </span>
     </div>
   );
 }

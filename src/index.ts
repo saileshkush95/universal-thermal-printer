@@ -7,6 +7,7 @@ import { listNetworkPrinters } from "./transport/network-discovery.js";
 import type { PdfOptions } from "./pdf.js";
 
 export type { PrintSection };
+export type { PrintColumn, PrinterControl } from "./escpos.js";
 
 export interface PrintOptions {
   port?: number;
@@ -45,16 +46,6 @@ async function importPdf(
   sections: PrintSection[],
   options?: PrintOptions
 ): Promise<Uint8Array> {
-  try {
-    const { buildPdf } = await import("./pdf.js");
-    return await buildPdf(sections, {
-      pageSize: options?.pageSize,
-      margins: options?.margins,
-      title: options?.title,
-    });
-  } catch {
-    throw new Error(
-      'A4/PDF printing requires pdf-lib. Install it with: npm install pdf-lib'
-    );
-  }
+  const { buildPdf } = await import("./pdf.js");
+  return buildPdf(sections, options);
 }

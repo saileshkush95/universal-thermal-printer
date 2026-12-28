@@ -3,12 +3,50 @@ export interface PrintSection {
   value?: any;
 }
 
+export interface PrintColumn {
+  text: string;
+  width?: number;
+  align?: "left" | "center" | "right";
+  /** Omit to inherit the current Bold setting. */
+  bold?: boolean;
+}
+
+export type PrinterControl =
+  | { type: "ImpactMode"; value: "normal" | "tall" | "small" }
+  | { type: "Ribbon"; value: boolean }
+  | { type: "DefaultLineHeight" }
+  | { type: "LetterSpacing"; value: number }
+  | { type: "EpsonBeep"; value?: { times?: number; duration?: number } };
+
+function integer(value: number, min: number, max: number): number {
+  return Number.isFinite(value) ? Math.max(min, Math.min(max, Math.trunc(value))) : min;
+}
+
+// Compute padding before adding printer commands. The builder uses the same rows.
+export function columnLines(column: PrintColumn): string[] {
+  const width = integer(column.width ?? 10, 1, 65535);
+  const result: string[] = [];
+  for (const line of (column.text ?? "").split(/\r?\n/)) {
+    for (let i = 0; i < line.length || i === 0; i += width) {
+      const part = line.slice(i, i + width);
+      const spare = width - part.length;
+      const left = column.align === "right" ? spare : column.align === "center" ? Math.floor(spare / 2) : 0;
+      result.push(" ".repeat(left) + part + " ".repeat(spare - left));
+    }
+  }
+  return result;
+}
+
 export function buildEscPos(sections: PrintSection[]): Uint8Array {
   const parts: Uint8Array[] = [];
+  let bold = false;
+  const emphasis = (on: boolean) => parts.push(new Uint8Array([0x1b, 0x45, on ? 1 : 0]));
 
   for (const section of sections) {
     switch (section.type) {
       case "Init":
+      case "ResetStyle":
+        bold = false;
         parts.push(new Uint8Array([0x1b, 0x40]));
         break;
 
@@ -31,7 +69,8 @@ export function buildEscPos(sections: PrintSection[]): Uint8Array {
       }
 
       case "Bold":
-        parts.push(new Uint8Array(section.value ? [0x1b, 0x45, 0x01] : [0x1b, 0x45, 0x00]));
+        bold = !!section.value;
+        emphasis(bold);
         break;
 
       case "Underline":
@@ -91,6 +130,27 @@ export function buildEscPos(sections: PrintSection[]): Uint8Array {
         } else {
           parts.push(new Uint8Array([0x1b, 0x70, 0x00, pulse, pulse]));
         }
+        break;
+      }
+
+      case "ImpactMode":
+        // ESC ! also resets emphasis when selecting the new print mode.
+        bold = false;
+        parts.push(new Uint8Array([0x1b, 0x21, section.value === "tall" ? 0x10 : section.value === "small" ? 1 : 0]));
+        break;
+
+      case "Ribbon":
+        parts.push(new Uint8Array([0x1b, 0x72, section.value ? 1 : 0]));
+        break;
+
+      case "DefaultLineHeight":
+        parts.push(new Uint8Array([0x1b, 0x32]));
+        break;
+
+      case "EpsonBeep": {
+        const times = integer(section.value?.times ?? 1, 1, 9);
+        const duration = integer(section.value?.duration ?? 1, 1, 9);
+        parts.push(new Uint8Array([0x1b, 0x42, times, duration]));
         break;
       }
 
@@ -192,13 +252,9 @@ export function buildEscPos(sections: PrintSection[]): Uint8Array {
             parts.push(new Uint8Array([...borderParts.join(gap > 0 ? " ".repeat(gap) : "").split("").map((c: string) => c.charCodeAt(0)), 0x0a]));
           }
           const line = cells.map((cell, c) => padCell(cell, colWidths[c])).join(gap > 0 ? " ".repeat(gap) : "");
-          if (isHeader && headerBold) {
-            parts.push(new Uint8Array([0x1b, 0x45, 0x01]));
-          }
+          if (isHeader && headerBold && !bold) emphasis(true);
           parts.push(new Uint8Array([...line.split("").map((c: string) => c.charCodeAt(0)), 0x0a]));
-          if (isHeader && headerBold) {
-            parts.push(new Uint8Array([0x1b, 0x45, 0x00]));
-          }
+          if (isHeader && headerBold && !bold) emphasis(false);
           if (isHeader && sep) {
             const borderParts = colWidths.map((w: number) => sep.repeat(w));
             parts.push(new Uint8Array([...borderParts.join(gap > 0 ? " ".repeat(gap) : "").split("").map((c: string) => c.charCodeAt(0)), 0x0a]));
@@ -224,27 +280,20 @@ export function buildEscPos(sections: PrintSection[]): Uint8Array {
 
       case "MultiColumn": {
         const mc = section.value || {};
-        const cols: { text: string; width?: number; align?: string }[] = mc.columns || [];
-        const gap = mc.gap ?? 2;
-        const maxLines = cols.reduce((max: number, col: { text: string; width?: number; align?: string }) => {
-          const lines = (col.text || "").split("\n");
-          return Math.max(max, lines.length);
-        }, 0);
-
-        for (let lineIdx = 0; lineIdx < maxLines; lineIdx++) {
-          const lineParts = cols.map((col) => {
-            const lines = (col.text || "").split("\n");
-            const cell = lines[lineIdx] ?? "";
-            const w = col.width ?? 10;
-            if (col.align === "right") return cell.padStart(w);
-            if (col.align === "center") {
-              const left = Math.max(0, Math.floor((w - cell.length) / 2));
-              return " ".repeat(left) + cell + " ".repeat(w - cell.length - left);
-            }
-            return cell.padEnd(w);
+        const cols: PrintColumn[] = mc.columns || [];
+        const gap = new Uint8Array(integer(mc.gap ?? 2, 0, 255)).fill(0x20);
+        const cells = cols.map(columnLines);
+        const height = cells.reduce((max, lines) => Math.max(max, lines.length), 0);
+        for (let i = 0; i < height; i++) {
+          cols.forEach((col, j) => {
+            if (j) parts.push(gap);
+            const cell = cells[j][i] ?? " ".repeat(cells[j][0].length);
+            const useBold = col.bold ?? bold;
+            if (useBold !== bold) emphasis(useBold);
+            parts.push(Uint8Array.from(cell.split(""), c => c.charCodeAt(0)));
+            if (useBold !== bold) emphasis(bold);
           });
-          const line = lineParts.join(" ".repeat(gap));
-          parts.push(new Uint8Array([...line.split("").map((c: string) => c.charCodeAt(0)), 0x0a]));
+          parts.push(new Uint8Array([0x0a]));
         }
         break;
       }
@@ -274,10 +323,7 @@ export function buildEscPos(sections: PrintSection[]): Uint8Array {
         break;
 
       case "LetterSpacing":
-        break;
-
-      case "ResetStyle":
-        parts.push(new Uint8Array([0x1b, 0x40]));
+        parts.push(new Uint8Array([0x1b, 0x20, integer(section.value, 0, 255)]));
         break;
     }
   }

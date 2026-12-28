@@ -392,14 +392,18 @@ Each section is `{ type, value? }`.
 | `Line` | `string` | Horizontal rule (40× char) | PDF horizontal rule |
 | `Drawer` | `2` \| `5` | Open cash drawer | Ignored |
 | `Beep` | `{ times, duration }` | Buzzer | Ignored |
+| `EpsonBeep` | `{ times?, duration? }` (optional) | ESC B buzzer on compatible printers | Ignored |
+| `ImpactMode` | `"normal"` \| `"tall"` \| `"small"` | ESC ! impact print mode | Ignored |
+| `Ribbon` | `boolean` | Red (`true`) or black (`false`) ribbon | Ignored |
 | `CodePage` | `number` (0-255) | Character page | Ignored |
 | `Barcode` | `{ data, barcode_type?, height?, width? }` | 1D barcode | Ignored |
 | `Qr` | `{ data, size?, error_correction? }` | QR code | Ignored |
 | `Table` | `{ header, rows, separator?, headerBold?, borderAll?, gap?, columnWidths? }` | Formatted table | ✓ |
-| `MultiColumn` | `{ columns: [{text, width, align?}], gap? }` | Side-by-side columns | ✓ |
+| `MultiColumn` | `{ columns: [{text, width?, align?, bold?}], gap? }` | Side-by-side columns with optional emphasis | ✓ |
 | `Image` | `{ rasterData, bytesPerLine, height, algorithm? }` | NV bitmap image | ✓ (embedded) |
 | `LineHeight` | `number` (0-255) | ESC 3 n line spacing | Adds spacing |
-| `LetterSpacing` | `number` | Preview-only (no-op in ESC/POS) | ✓ |
+| `DefaultLineHeight` | — | Restore printer line spacing (ESC 2) | Restore base size |
+| `LetterSpacing` | `number` (0–255) | Right-side character spacing (ESC SP n) | Ignored |
 | `ResetStyle` | — | ESC @ reset all styles | ✓ |
 
 > **Note**: Section types use **PascalCase** (`"Init"`, `"Text"`, `"Bold"`, `"Cut"`, etc.). Lowercase values will be silently ignored.
@@ -424,7 +428,7 @@ Each section is `{ type, value? }`.
 ```ts
 { type: "MultiColumn", value: {
   columns: [
-    { text: "Left column\nline 2", width: 15 },
+    { text: "Left column\nline 2", width: 15, bold: true },
     { text: "Right column", width: 15, align: "right" },
   ],
   gap: 2

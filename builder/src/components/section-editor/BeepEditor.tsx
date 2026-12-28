@@ -11,7 +11,7 @@ export function BeepEditor({ s, onChange }: { s: PrintSection; onChange: (s: Pri
           onChange={(e) => onChange({ ...s, value: { ...s.value, times: +e.target.value } })} />
       </label>
       <label className={`flex items-center gap-1 ${label}`}>dur:
-        <input type="number" min={1} max={9} className={base} style={{ width: 52 }} value={s.value?.duration ?? 5}
+        <input type="number" min={1} max={9} className={base} style={{ width: 52 }} value={s.value?.duration ?? (s.type === "EpsonBeep" ? 1 : 5)}
           onChange={(e) => onChange({ ...s, value: { ...s.value, duration: +e.target.value } })} />
       </label>
     </div>

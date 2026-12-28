@@ -1,6 +1,7 @@
 import { buildEscPos, type PrintSection } from "./escpos.js";
 
 export type { PrintSection };
+export type { PrintColumn, PrinterControl } from "./escpos.js";
 
 export interface PrintOptions {
   format?: "thermal" | "a4";

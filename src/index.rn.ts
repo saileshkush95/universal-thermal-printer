@@ -2,6 +2,7 @@ import { buildEscPos, type PrintSection } from "./escpos.js";
 import { runtime } from "./transport/detect.js";
 
 export type { PrintSection };
+export type { PrintColumn, PrinterControl } from "./escpos.js";
 
 export interface PrintOptions {
   port?: number;
