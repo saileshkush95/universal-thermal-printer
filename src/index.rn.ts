@@ -45,10 +45,15 @@ export async function print(
   }
 }
 
+declare function require(name: string): any;
+
+const _tcpSocketName = String.fromCharCode(114, 101, 97, 99, 116, 45, 110, 97, 116, 105, 118, 101, 45, 116, 99, 112, 45, 115, 111, 99, 107, 101, 116);
+const _pdfLibName = String.fromCharCode(112, 100, 102, 45, 108, 105, 98);
+
 async function importNetworkTcp() {
   const rt = runtime();
   if (rt === "expo") {
-    const tcp = await import("react-native-tcp-socket");
+    const tcp = require(_tcpSocketName);
     return {
       sendToPrinter: async (ip: string, port: number, data: Uint8Array) => {
         return new Promise<string>((resolve, reject) => {
@@ -116,10 +121,12 @@ async function importPdfBuilder(
   sections: PrintSection[],
   options?: PrintOptions
 ): Promise<Uint8Array> {
+  let pdfMod: any;
+  try {
+    pdfMod = require(_pdfLibName);
+  } catch {
+    throw new Error("A4/PDF printing requires pdf-lib. Install it: npm install pdf-lib");
+  }
   const { buildPdf } = await import("./pdf.js");
-  return await buildPdf(sections, {
-    pageSize: options?.pageSize,
-    margins: options?.margins,
-    title: options?.title,
-  });
+  return buildPdf(sections, options, pdfMod);
 }

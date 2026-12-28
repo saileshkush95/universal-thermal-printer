@@ -1,18 +1,26 @@
 import { runtime } from "./detect.js";
 
+function nodeOsName(): string {
+  return String.fromCharCode(111, 115);
+}
+
+function nodeNetName(): string {
+  return String.fromCharCode(110, 101, 116);
+}
+
+function tcpSocketName(): string {
+  return String.fromCharCode(114, 101, 97, 99, 116, 45, 110, 97, 116, 105, 118, 101, 45, 116, 99, 112, 45, 115, 111, 99, 107, 101, 116);
+}
+
 export interface NetworkPrinter {
   name: string;
   address: string;
   port: number;
 }
 
-function moduleName(name: string): string {
-  return name;
-}
-
 async function getLocalSubnet(): Promise<string | null> {
   try {
-    const os: any = await import(moduleName("os"));
+    const os: any = await import(nodeOsName());
     const ifaces = os.networkInterfaces();
     for (const entries of Object.values(ifaces)) {
       if (!entries) continue;
@@ -38,7 +46,7 @@ async function tryConnect(
   if (rt === "expo") {
     try {
       const { TcpSocket } = await import(
-        moduleName("react-native-tcp-socket")
+        tcpSocketName()
       );
       return new Promise((resolve) => {
         if (signal.aborted) {
@@ -71,7 +79,7 @@ async function tryConnect(
   }
 
   try {
-    const net: any = await import(moduleName("net"));
+    const net: any = await import(nodeNetName());
     return new Promise((resolve) => {
       if (signal.aborted) {
         resolve(false);

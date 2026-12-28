@@ -96,3 +96,11 @@ test("images move to a fresh page when there is insufficient space", async () =>
 test("the public API preserves PDF rendering errors", async () => {
   await assert.rejects(print("network", "127.0.0.1", [], { format: "a4", margins: 500 }), /margins/);
 });
+
+test("a heading stays with a wrapped first row that fits on the next page", async () => {
+  const result = await pages([
+    { type: "Text", value: "Before" }, { type: "Feed", value: 51 },
+    { type: "Table", value: { header: ["Item"], rows: [["first\nsecond"]] } },
+  ]);
+  assert.deepEqual(result, [["Before"], ["Item", "first", "second"]]);
+});

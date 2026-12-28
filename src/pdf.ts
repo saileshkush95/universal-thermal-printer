@@ -10,7 +10,9 @@ export interface PdfOptions {
 
 async function loadPdfLib() {
   try {
-    return await import("pdf-lib");
+    // Keep the optional peer out of thermal-only bundles.
+    const name = "pdf-lib";
+    return await import(/* @vite-ignore */ name) as typeof import("pdf-lib");
   } catch (cause) {
     const code = (cause as { code?: string })?.code;
     if ((code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") &&
@@ -47,8 +49,8 @@ function wrapText(text: string, font: PDFFont, size: number, width: number): str
   return lines;
 }
 
-export async function buildPdf(sections: PrintSection[], options: PdfOptions = {}): Promise<Uint8Array> {
-  const { PDFDocument, StandardFonts, rgb, PageSizes } = await loadPdfLib();
+export async function buildPdf(sections: PrintSection[], options: PdfOptions = {}, pdfLib?: typeof import("pdf-lib")): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb, PageSizes } = pdfLib ?? await loadPdfLib();
   const doc = await PDFDocument.create();
   const [pw, ph] = options.pageSize === "Letter" ? PageSizes.Letter : PageSizes.A4;
   const margin = options.margins ?? 40;
@@ -141,11 +143,16 @@ export async function buildPdf(sections: PrintSection[], options: PdfOptions = {
       }
       if (isHeader && separator && !borders) rule();
     }
+    const first = rows.length ? measure(rows[0]) : undefined;
     if (headings) {
-      if (repeat && rows.length) ensureSpace(headerHeight + step);
+      if (repeat && first) {
+        const firstHeight = length(first) * step;
+        ensureSpace(headerHeight + (headerHeight + firstHeight <= height ? firstHeight : step));
+      }
       paint(headings, true);
     }
-    for (const row of rows) paint(measure(row));
+    if (first) paint(first);
+    for (let i = 1; i < rows.length; i++) paint(measure(rows[i]));
     if (borders) rule();
     y -= step;
   }

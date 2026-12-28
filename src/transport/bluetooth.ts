@@ -1,5 +1,9 @@
 import { runtime } from "./detect.js";
 
+function bluetoothSerialPortName(): string {
+  return String.fromCharCode(98, 108, 117, 101, 116, 111, 111, 116, 104, 45, 115, 101, 114, 105, 97, 108, 45, 112, 111, 114, 116);
+}
+
 export async function listBluetoothPrinters(): Promise<
   { name: string; address: string }[]
 > {
@@ -11,8 +15,7 @@ export async function listBluetoothPrinters(): Promise<
   }
 
   try {
-    const modName = "bluetooth" + "-serial-port";
-    const mod = await import(modName);
+    const mod = await import(bluetoothSerialPortName());
     return new Promise((resolve) => {
       const bt = new mod.default();
       bt.listPairedDevices((err: any, devices: any[]) => {
@@ -48,8 +51,7 @@ export async function printViaBluetooth(
 
   let mod: any;
   try {
-    const modName = "bluetooth" + "-serial-port";
-    mod = await import(modName);
+    mod = await import(bluetoothSerialPortName());
   } catch {
     throw new Error(
       "Bluetooth requires 'bluetooth-serial-port'. Run: npm install bluetooth-serial-port"

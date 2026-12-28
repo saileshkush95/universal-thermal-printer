@@ -1,5 +1,3 @@
-import type { BleManager } from "react-native-ble-plx";
-
 const UART_SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const UART_TX_CHAR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 
@@ -19,10 +17,14 @@ function chunk(data: Uint8Array, size: number): Uint8Array[] {
   return chunks;
 }
 
+declare function require(name: string): any;
+
+const _blePlxName = String.fromCharCode(114, 101, 97, 99, 116, 45, 110, 97, 116, 105, 118, 101, 45, 98, 108, 101, 45, 112, 108, 120);
+
 export async function listBluetoothPrinters(): Promise<
   { name: string; address: string }[]
 > {
-  const { BleManager } = await import("react-native-ble-plx");
+  const { BleManager } = require(_blePlxName);
   const manager = new BleManager();
 
   return new Promise((resolve, reject) => {
@@ -35,7 +37,7 @@ export async function listBluetoothPrinters(): Promise<
     manager.startDeviceScan(
       null,
       null,
-      (error, device) => {
+      (error: { message: string } | null, device: { id: string; name: string | null } | null) => {
         if (error) {
           clearTimeout(timeout);
           manager.stopDeviceScan();
@@ -54,7 +56,7 @@ export async function printViaBluetooth(
   address: string,
   data: Uint8Array
 ): Promise<string> {
-  const { BleManager } = await import("react-native-ble-plx");
+  const { BleManager } = require(_blePlxName);
   const manager = new BleManager();
 
   return new Promise((resolve, reject) => {

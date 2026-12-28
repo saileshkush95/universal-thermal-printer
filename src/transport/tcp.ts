@@ -1,7 +1,11 @@
 import { runtime } from "./detect.js";
 
-function moduleName(name: string): string {
-  return name;
+function tcpModuleName(): string {
+  return String.fromCharCode(114, 101, 97, 99, 116, 45, 110, 97, 116, 105, 118, 101, 45, 116, 99, 112, 45, 115, 111, 99, 107, 101, 116);
+}
+
+function nodeNetName(): string {
+  return String.fromCharCode(110, 101, 116);
 }
 
 export async function sendToPrinter(
@@ -12,7 +16,7 @@ export async function sendToPrinter(
   const rt = runtime();
 
   if (rt === "expo") {
-    const tcp = await import(moduleName("react-native-tcp-socket"));
+    const tcp = await import(tcpModuleName());
     return new Promise((resolve, reject) => {
       let settled = false;
       const client = tcp.createConnection(
@@ -44,7 +48,7 @@ export async function sendToPrinter(
     });
   }
 
-  const net: any = await import(moduleName("net"));
+  const net: any = await import(nodeNetName());
   return new Promise((resolve, reject) => {
     let settled = false;
 

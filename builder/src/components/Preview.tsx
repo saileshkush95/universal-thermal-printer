@@ -14,7 +14,7 @@ function PdfPreview({ sections, format }: { sections: PrintSection[]; format: "A
     const timer = setTimeout(async () => {
       try {
         const { buildPdf } = await import("../../../src/pdf");
-        const bytes = await buildPdf(sections, { pageSize: format });
+        const bytes = await buildPdf(sections, { pageSize: format }, await import("pdf-lib"));
         if (!active) return;
         next = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
         setError("");

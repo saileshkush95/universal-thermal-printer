@@ -6,6 +6,10 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 import { writeFileSync, unlinkSync } from "fs";
 
+function serialPortName(): string {
+  return String.fromCharCode(115, 101, 114, 105, 97, 108, 112, 111, 114, 116);
+}
+
 const USBPRINT_PREFIX = "usbprint:";
 
 export async function listUsbPrinters(): Promise<
@@ -22,8 +26,7 @@ export async function listUsbPrinters(): Promise<
 
   // Discover serial port devices
   try {
-    const modName = "serial" + "port";
-    const { SerialPort } = await import(modName);
+    const { SerialPort } = await import(serialPortName());
     const ports = await SerialPort.list();
     for (const p of ports) {
       printers.push({
@@ -121,8 +124,7 @@ async function printViaSerialPort(
 ): Promise<string> {
   let SerialPort: any;
   try {
-    const modName = "serial" + "port";
-    SerialPort = (await import(modName)).SerialPort;
+    SerialPort = (await import(serialPortName())).SerialPort;
   } catch {
     throw new Error(
       "USB printing via serial port requires 'serialport'. Run: npm install serialport"
